@@ -7,7 +7,7 @@ from encrypted_fields.fields import EncryptedCharField, EncryptedJSONField
 
 from db.sql.install import uninstall, install
 from db.analytics import get_object_counts
-from db.connection import mathesar_connection
+from db.connection import mathesar_connection, set_audit_identity
 from mathesar import __version__
 from mathesar.models import exceptions
 
@@ -209,7 +209,7 @@ class UserDatabaseRoleMap(BaseModel):
 
     @property
     def connection(self):
-        return mathesar_connection(
+        conn = mathesar_connection(
             host=self.server.host,
             port=self.server.port,
             dbname=self.database.name,
@@ -218,6 +218,8 @@ class UserDatabaseRoleMap(BaseModel):
             sslmode=self.server.sslmode,
             application_name='mathesar.models.base.UserDatabaseRoleMap.connection',
         )
+        # Noora Health: tell audit triggers which Mathesar user this is.
+        return set_audit_identity(conn, self.user.username, self.user.id)
 
 
 class ColumnMetaData(BaseModel):
@@ -330,7 +332,7 @@ class Form(BaseModel):
         if not self.associated_role:
             raise exceptions.NoConnectionAvailable
 
-        return mathesar_connection(
+        conn = mathesar_connection(
             host=self.database.server.host,
             port=self.database.server.port,
             dbname=self.database.name,
@@ -339,6 +341,9 @@ class Form(BaseModel):
             sslmode=self.database.server.sslmode,
             application_name='mathesar.models.base.Form.connection',
         )
+        # Noora Health: form submissions have no Mathesar user, so record
+        # which form the change came through.
+        return set_audit_identity(conn, f'form:{self.id}:{self.name}')
 
 
 class FormField(BaseModel):
